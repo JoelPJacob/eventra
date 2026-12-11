@@ -1,0 +1,69 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Sora", ui-sans-serif, system-ui, sans-serif;
+
+  /* Brand palette – change these to re-theme the whole app */
+  --color-brand-50: #f5f3ff;
+  --color-brand-100: #ede9fe;
+  --color-brand-200: #ddd6fe;
+  --color-brand-300: #c4b5fd;
+  --color-brand-400: #a78bfa;
+  --color-brand-500: #8b5cf6;
+  --color-brand-600: #7c3aed;
+  --color-brand-700: #6d28d9;
+  --color-brand-800: #5b21b6;
+  --color-brand-900: #4c1d95;
+  --color-brand-950: #2e1065;
+
+  --animate-fade-up: fade-up 0.5s ease both;
+  --animate-fade-in: fade-in 0.8s ease both;
+
+  @keyframes fade-up {
+    from { opacity: 0; transform: translateY(12px); }
+    to { opacity: 1; transform: none; }
+  }
+  @keyframes fade-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+}
+
+@layer base {
+  *, ::before, ::after { border-color: var(--color-zinc-200); }
+  html { scroll-behavior: smooth; }
+  body { @apply bg-zinc-50 font-sans text-zinc-900 antialiased; }
+  h1, h2, h3, h4 { @apply font-display tracking-tight; }
+  button, [role="button"] { cursor: pointer; }
+  button:disabled { cursor: not-allowed; }
+}
+
+@utility no-scrollbar {
+  scrollbar-width: none;
+  &::-webkit-scrollbar { display: none; }
+}
+
+@layer components {
+  .container-x { @apply mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8; }
+
+  .btn { @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold whitespace-nowrap transition active:scale-[0.98] disabled:opacity-50; }
+  .btn-primary { @apply bg-brand-600 text-white shadow-lg shadow-brand-600/25 hover:bg-brand-700; }
+  .btn-dark { @apply bg-zinc-900 text-white hover:bg-zinc-800; }
+  .btn-outline { @apply border border-zinc-300 bg-white text-zinc-800 hover:bg-zinc-50; }
+  .btn-ghost { @apply text-zinc-700 hover:bg-zinc-100; }
+  .btn-danger { @apply bg-rose-600 text-white hover:bg-rose-700; }
+  .btn-sm { @apply rounded-lg px-3 py-1.5 text-xs; }
+
+  .input { @apply w-full rounded-xl border border-zinc-300 bg-white px-3.5 py-2.5 text-sm outline-none transition placeholder:text-zinc-400 focus:border-brand-500 focus:ring-4 focus:ring-brand-500/15; }
+  .label { @apply mb-1.5 block text-sm font-medium text-zinc-700; }
+  .card { @apply rounded-2xl border border-zinc-200 bg-white; }
+
+  .table-base { @apply w-full text-left text-sm; }
+  .table-base th { @apply bg-zinc-50 px-4 py-3 text-xs font-semibold tracking-wide text-zinc-500 uppercase; }
+  .table-base td { @apply border-t border-zinc-100 px-4 py-3 align-middle; }
+}
+
+@media print {
+  body { background: white; }
+}
