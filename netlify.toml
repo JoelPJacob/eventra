@@ -1,0 +1,15 @@
+# Netlify build settings for Eventra (Vite single-page app)
+[build]
+  command = "npm run build"
+  publish = "dist"
+
+[build.environment]
+  NODE_VERSION = "22"
+
+# SPA fallback: serve index.html for every route (/admin, /events/..., etc.)
+# so deep links and page refreshes don't 404. public/_redirects does the same
+# for drag-and-drop deploys of the dist/ folder.
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
