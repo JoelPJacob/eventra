@@ -16,14 +16,17 @@
 
 # Security headers for every response.
 # img-src allows any https image because admins can paste event image URLs.
+# *.razorpay.com / *.stripe.com entries are needed by the payment gateways (Admin → Payments).
+# youtube-nocookie.com and media-src https: allow event trailer videos.
+# When the backend exists, add its origin (VITE_API_URL) to connect-src.
 [[headers]]
   for = "/*"
   [headers.values]
-    Content-Security-Policy = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https:; frame-src https://maps.google.com https://www.google.com; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests"
+    Content-Security-Policy = "default-src 'self'; script-src 'self' https://checkout.razorpay.com https://js.stripe.com https://*.js.stripe.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https:; frame-src https://maps.google.com https://www.google.com https://api.razorpay.com https://checkout.razorpay.com https://js.stripe.com https://*.js.stripe.com https://hooks.stripe.com https://www.youtube-nocookie.com; media-src 'self' https: blob:; connect-src 'self' https://fonts.googleapis.com https://api.razorpay.com https://lumberjack.razorpay.com https://api.stripe.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests"
     X-Frame-Options = "DENY"
     X-Content-Type-Options = "nosniff"
     Referrer-Policy = "strict-origin-when-cross-origin"
-    Permissions-Policy = "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
+    Permissions-Policy = "camera=(), microphone=(), geolocation=(), payment=(self \"https://api.razorpay.com\"), usb=()"
     Cross-Origin-Opener-Policy = "same-origin"
 
 # Hashed build assets never change, so cache them for a year.

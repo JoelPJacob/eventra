@@ -1,12 +1,14 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, Plus, Trash2 } from 'lucide-react';
+import { ArrowLeft, Plus, Trash2, Video } from 'lucide-react';
 import Img from '../../components/Img';
+import Select from '../../components/Select';
 import { PageHeader } from '../../layouts/AdminLayout';
 import { useStore } from '../../store/StoreContext';
 import { AGE_LIMITS, LANGUAGES, img } from '../../data/seed';
 import { addDays, cn, inrPlain, slugify, toISODate, uid } from '../../lib/utils';
 import { ADMIN } from '../../config';
+import { parseVideo } from '../../lib/video';
 
 const SAMPLE_IMAGES = [
   'photo-1501281668745-f7f57925c3b4', 'photo-1540039155733-5bb30b53aa14', 'photo-1492684223066-81342ee5ff30',
@@ -19,7 +21,7 @@ const blank = (state) => ({
   language: 'English', ageLimit: 'All ages', image: SAMPLE_IMAGES[0], description: '',
   highlightsText: '', artistsText: '', tagsText: '', organizer: 'Eventra Live',
   tickets: [{ id: uid('t_'), name: 'General', price: 499, total: 200, sold: 0, description: '' }],
-  featured: false, status: 'published',
+  featured: false, status: 'published', video: '',
 });
 
 export default function EventForm() {
@@ -45,6 +47,7 @@ export default function EventForm() {
   }
 
   const set = (k) => (e) => setF((p) => ({ ...p, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value }));
+  const setVal = (k) => (v) => setF((p) => ({ ...p, [k]: v }));
   const setTier = (i, k, v) => setF((p) => ({ ...p, tickets: p.tickets.map((t, j) => (j === i ? { ...t, [k]: v } : t)) }));
   const addTier = () => setF((p) => ({ ...p, tickets: [...p.tickets, { id: uid('t_'), name: '', price: 0, total: 100, sold: 0, description: '' }] }));
   const removeTier = (i) => setF((p) => ({ ...p, tickets: p.tickets.filter((_, j) => j !== i) }));
@@ -59,6 +62,7 @@ export default function EventForm() {
       if (!t.name.trim()) er.tickets = 'Every ticket type needs a name';
       if (Number(t.total) < Number(t.sold)) er.tickets = `"${t.name}" capacity can't be lower than tickets already sold (${t.sold})`;
     });
+    if (f.video?.trim() && !parseVideo(f.video)) er.video = 'Use a YouTube link or an https link to an .mp4 / .webm file';
     setErrors(er);
     if (Object.keys(er).length) return;
 
@@ -74,6 +78,7 @@ export default function EventForm() {
       id: eventId,
       slug,
       title: f.title.trim(),
+      video: (f.video || '').trim(),
       city: venue.city,
       highlights: highlightsText.split('\n').map((s) => s.trim()).filter(Boolean),
       tags: tagsText.split(',').map((s) => s.trim()).filter(Boolean),
@@ -117,15 +122,11 @@ export default function EventForm() {
               </div>
               <div>
                 <label className="label">Category</label>
-                <select value={f.categoryId} onChange={set('categoryId')} className="input">
-                  {state.categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-                </select>
+                <Select aria-label="Category" value={f.categoryId} onChange={setVal('categoryId')} options={state.categories.map((c) => ({ value: c.id, label: c.name }))} />
               </div>
               <div>
                 <label className="label">Venue *</label>
-                <select value={f.venueId} onChange={set('venueId')} className="input">
-                  {state.venues.map((v) => <option key={v.id} value={v.id}>{v.name} – {v.city}</option>)}
-                </select>
+                <Select aria-label="Venue" value={f.venueId} onChange={setVal('venueId')} options={state.venues.map((v) => ({ value: v.id, label: `${v.name} – ${v.city}` }))} />
               </div>
               <div className="sm:col-span-2">
                 <label className="label">Description</label>
@@ -150,11 +151,11 @@ export default function EventForm() {
               <div><label className="label">Duration</label><input value={f.duration} onChange={set('duration')} className="input" /></div>
               <div>
                 <label className="label">Language</label>
-                <select value={f.language} onChange={set('language')} className="input">{LANGUAGES.map((l) => <option key={l}>{l}</option>)}</select>
+                <Select aria-label="Language" value={f.language} onChange={setVal('language')} options={LANGUAGES} />
               </div>
               <div>
                 <label className="label">Age limit</label>
-                <select value={f.ageLimit} onChange={set('ageLimit')} className="input">{AGE_LIMITS.map((l) => <option key={l}>{l}</option>)}</select>
+                <Select aria-label="Age limit" value={f.ageLimit} onChange={setVal('ageLimit')} options={AGE_LIMITS} />
               </div>
             </div>
           </section>
@@ -207,10 +208,12 @@ export default function EventForm() {
           <section className="card p-6">
             <h3 className="mb-4 font-semibold">Publishing</h3>
             <label className="label">Status</label>
-            <select value={f.status} onChange={set('status')} className="input">
-              <option value="published">Published – visible on site</option>
-              <option value="draft">Draft – hidden</option>
-            </select>
+            <Select
+              aria-label="Status"
+              value={f.status}
+              onChange={setVal('status')}
+              options={[{ value: 'published', label: 'Published – visible on site' }, { value: 'draft', label: 'Draft – hidden' }]}
+            />
             <label className="mt-4 flex cursor-pointer items-center gap-3 rounded-xl border p-3">
               <input type="checkbox" checked={f.featured} onChange={set('featured')} className="size-4 accent-brand-600" />
               <span className="text-sm"><b>Feature on home page</b><br /><span className="text-zinc-500">Shows in the hero carousel</span></span>
@@ -230,6 +233,22 @@ export default function EventForm() {
                 </button>
               ))}
             </div>
+          </section>
+
+          <section className="card p-6">
+            <h3 className="mb-1 flex items-center gap-2 font-semibold"><Video className="size-5 text-brand-600" /> Trailer video <span className="text-xs font-normal text-zinc-400">optional</span></h3>
+            <p className="mb-4 text-xs text-zinc-500">Shown on the event page and in the featured carousel. Leave empty if this event has no video.</p>
+            <input value={f.video || ''} onChange={set('video')} className={cn('input', errors.video && 'border-rose-400')} placeholder="https://youtube.com/watch?v=… or https://…/teaser.mp4" />
+            {errors.video && <p className="mt-1 text-xs text-rose-600">{errors.video}</p>}
+            {(() => {
+              const v = parseVideo(f.video);
+              if (!v) return null;
+              return v.type === 'youtube' ? (
+                <Img src={v.thumb} alt="YouTube preview" className="mt-3 aspect-video w-full rounded-xl object-cover" />
+              ) : (
+                <video src={v.src} muted controls playsInline preload="metadata" className="mt-3 aspect-video w-full rounded-xl bg-black" />
+              );
+            })()}
           </section>
         </div>
       </div>

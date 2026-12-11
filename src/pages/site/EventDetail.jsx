@@ -1,17 +1,18 @@
 import { useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import {
-  CalendarDays, Check, Clock, Heart, Info, Languages, MapPin, Share2, Timer, UserRound, Users,
+  CalendarDays, Check, Clock, Heart, Info, Languages, MapPin, Play, Share2, Timer, UserRound, Users,
 } from 'lucide-react';
 import Img from '../../components/Img';
 import EventCard from '../../components/EventCard';
 import { useStore } from '../../store/StoreContext';
+import { parseVideo } from '../../lib/video';
 import { cn, fmtLongDate, fmtTime, initials, inr, isUpcoming, minPrice, ticketsLeft } from '../../lib/utils';
 import NotFound from './NotFound';
 
-const TERMS = [
+const terms = (hours) => [
   'Tickets once booked cannot be exchanged.',
-  'Cancellations are allowed up to 48 hours before the event; convenience fee is non-refundable.',
+  `Cancellations are allowed up to ${hours} hours before the event; convenience fee is non-refundable.`,
   'Please carry a valid photo ID along with your e-ticket.',
   'The organiser reserves the right of admission.',
   'Outside food, beverages and professional cameras are not permitted.',
@@ -19,14 +20,17 @@ const TERMS = [
 
 export default function EventDetail() {
   const { slug } = useParams();
-  const { state, getEventBySlug, getVenue, getCategory } = useStore();
+  const { state, settings, getEventBySlug, getVenue, getCategory } = useStore();
   const [liked, setLiked] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [params] = useSearchParams();
+  const [playing, setPlaying] = useState(params.get('play') === '1'); // ?play=1 from "Watch trailer"
   const e = getEventBySlug(slug);
   if (!e || e.status !== 'published') return <NotFound />;
 
   const venue = getVenue(e.venueId);
   const cat = getCategory(e.categoryId);
+  const video = parseVideo(e.video);
   const left = ticketsLeft(e);
   const past = !isUpcoming(e.date);
   const canBook = left > 0 && !past;
@@ -57,8 +61,45 @@ export default function EventDetail() {
         <Img src={e.image} alt="" className="absolute inset-0 h-full w-full scale-110 object-cover opacity-40 blur-2xl" />
         <div className="absolute inset-0 bg-linear-to-t from-zinc-950 via-zinc-950/70 to-zinc-950/40" />
         <div className="container-x relative grid gap-8 py-10 md:grid-cols-[minmax(0,420px)_1fr] md:items-center md:py-14">
-          <div className="aspect-[4/3] overflow-hidden rounded-3xl shadow-2xl ring-1 ring-white/10 md:aspect-[4/5]">
-            <Img src={e.image} alt={e.title} className="h-full w-full object-cover" />
+          <div className="relative aspect-[4/3] overflow-hidden rounded-3xl bg-black shadow-2xl ring-1 ring-white/10 md:aspect-[4/5]">
+            {video && playing ? (
+              video.type === 'youtube' ? (
+                <iframe
+                  src={video.embed}
+                  title={`${e.title} trailer`}
+                  allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
+                  allowFullScreen
+                  className="h-full w-full"
+                />
+              ) : (
+                <video
+                  src={video.src}
+                  poster={e.image}
+                  controls
+                  playsInline
+                  className="h-full w-full object-contain"
+                  ref={(v) => {
+                    // Try with sound; if the browser blocks that, start muted (the viewer can unmute).
+                    if (v && v.paused && !v.dataset.started) {
+                      v.dataset.started = '1';
+                      v.play().catch(() => { v.muted = true; v.play().catch(() => {}); });
+                    }
+                  }}
+                />
+              )
+            ) : (
+              <>
+                <Img src={e.image} alt={e.title} className="h-full w-full object-cover" />
+                {video && (
+                  <button onClick={() => setPlaying(true)} className="group absolute inset-0 grid place-items-center bg-black/20 transition hover:bg-black/35" aria-label="Play trailer">
+                    <span className="flex flex-col items-center gap-2">
+                      <span className="grid size-16 place-items-center rounded-full bg-white/95 text-brand-700 shadow-xl transition group-hover:scale-110"><Play className="ml-1 size-7 fill-current" /></span>
+                      <span className="rounded-full bg-black/50 px-3 py-1 text-sm font-semibold backdrop-blur">Watch trailer</span>
+                    </span>
+                  </button>
+                )}
+              </>
+            )}
           </div>
           <div className="animate-fade-up">
             <div className="flex flex-wrap gap-2">
@@ -160,11 +201,15 @@ export default function EventDetail() {
           <section>
             <h2 className="text-2xl font-bold">Terms & conditions</h2>
             <ul className="mt-4 space-y-2 text-sm text-zinc-600">
-              {TERMS.map((t) => (
+              {terms(settings.booking.cancellationHours).map((t) => (
                 <li key={t} className="flex gap-2"><Info className="mt-0.5 size-4 shrink-0 text-zinc-400" /> {t}</li>
               ))}
             </ul>
-            <p className="mt-4 text-sm text-zinc-500">Organised by <b className="text-zinc-700">{e.organizer}</b></p>
+            <p className="mt-3 text-sm text-zinc-500">
+              See the full <Link to="/terms" className="font-medium text-brand-700 hover:underline">Terms</Link> and{' '}
+              <Link to="/refund-policy" className="font-medium text-brand-700 hover:underline">Refund policy</Link>.
+            </p>
+            <p className="mt-2 text-sm text-zinc-500">Organised by <b className="text-zinc-700">{e.organizer}</b></p>
           </section>
         </div>
 

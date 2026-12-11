@@ -2,7 +2,8 @@
  * Dummy data for the demo. All names, venues, artists and organisers are fictional.
  * Images are loaded from Unsplash; if any fails to load, <Img> shows a gradient fallback.
  */
-import { addDays, priceBreakdown, slugify, startOfDay, toISODate } from '../lib/utils';
+import { addDays, findCoupon, priceBreakdown, slugify, startOfDay, toISODate } from '../lib/utils';
+import { defaultSettings } from './settings';
 import { DEFAULT_CITY } from '../config';
 
 export const img = (id, w = 1200) => `https://images.unsplash.com/${id}?auto=format&fit=crop&w=${w}&q=80`;
@@ -36,7 +37,12 @@ const P = {
   outdoor: 'photo-1506157786151-b8491531f063',
   arena: 'photo-1429962714451-bb934ecdc4ec',
   event: 'photo-1511578314322-379afb476865',
+  yoga: 'photo-1544367567-0f2fcb009e0b',
+  gym: 'photo-1517836357463-d25dfeac3438',
 };
+
+// Free stock trailers (Mixkit free licence) for a few events. Replace with real event videos.
+const V = (id) => `https://assets.mixkit.co/videos/${id}/${id}-720.mp4`;
 const A = {
   m1: 'photo-1500648767791-00dcc994a43e',
   w1: 'photo-1494790108377-be9c29b29330',
@@ -46,6 +52,20 @@ const A = {
   m3: 'photo-1506794778202-cad84cf45f1d',
 };
 const artist = (name, role, key) => ({ name, role, image: img(A[key], 300) });
+
+/** Default categories. Also used to fill in `art` for categories saved by older versions. */
+export const DEFAULT_CATEGORIES = [
+  { id: 'music', name: 'Music', icon: 'Music', art: 'speaker-high-volume', color: '#8b5cf6' },
+  { id: 'nightlife', name: 'Nightlife', icon: 'PartyPopper', art: 'mirror-ball', color: '#f59e0b' },
+  { id: 'comedy', name: 'Comedy', icon: 'Mic', art: 'face-with-tears-of-joy', color: '#eab308' },
+  { id: 'theatre', name: 'Performances', icon: 'Drama', art: 'performing-arts', color: '#ef4444' },
+  { id: 'fitness', name: 'Fitness', icon: 'Dumbbell', art: 'running-shoe', color: '#a855f7' },
+  { id: 'sports', name: 'Sports', icon: 'Trophy', art: 'trophy', color: '#10b981' },
+  { id: 'food', name: 'Food & Drinks', icon: 'UtensilsCrossed', art: 'tropical-drink', color: '#f97316' },
+  { id: 'workshops', name: 'Workshops', icon: 'Lightbulb', art: 'light-bulb', color: '#06b6d4' },
+  { id: 'conferences', name: 'Conferences', icon: 'Presentation', art: 'microphone', color: '#3b82f6' },
+  { id: 'art', name: 'Art & Exhibitions', icon: 'Palette', art: 'artist-palette', color: '#d946ef' },
+];
 
 const GENERIC =
   'Gates open 45 minutes before the start time. Please carry a valid government ID along with your e-ticket. Re-entry is not permitted once you leave the venue. Food and beverages will be available for purchase inside.';
@@ -62,17 +82,8 @@ export function createSeed() {
   };
   const t = (id, name, price, total, sold, description = '') => ({ id, name, price, total, sold, description });
 
-  const categories = [
-    { id: 'music', name: 'Music', icon: 'Music', color: '#8b5cf6' },
-    { id: 'comedy', name: 'Comedy', icon: 'Mic', color: '#f59e0b' },
-    { id: 'nightlife', name: 'Nightlife', icon: 'PartyPopper', color: '#ec4899' },
-    { id: 'sports', name: 'Sports', icon: 'Trophy', color: '#10b981' },
-    { id: 'theatre', name: 'Theatre', icon: 'Drama', color: '#ef4444' },
-    { id: 'food', name: 'Food & Drinks', icon: 'UtensilsCrossed', color: '#f97316' },
-    { id: 'workshops', name: 'Workshops', icon: 'Lightbulb', color: '#06b6d4' },
-    { id: 'conferences', name: 'Conferences', icon: 'Presentation', color: '#3b82f6' },
-    { id: 'art', name: 'Art & Exhibitions', icon: 'Palette', color: '#a855f7' },
-  ];
+  // `art` = 3D illustration key (components/CategoryArt.jsx); `icon` = small line icon.
+  const categories = DEFAULT_CATEGORIES.map((c) => ({ ...c }));
 
   const venues = [
     { id: 'v1', name: 'Marine Drive Open Arena', city: 'Kochi', address: 'Marine Drive Walkway, Ernakulam, Kochi 682031', capacity: 8000, image: img(P.arena, 800) },
@@ -91,7 +102,7 @@ export function createSeed() {
 
   const raw = [
     {
-      id: 'e1', title: 'Neon Tides Music Festival', categoryId: 'music', venueId: 'v1', date: d(9), time: '16:00',
+      id: 'e1', title: 'Neon Tides Music Festival', categoryId: 'music', venueId: 'v1', date: d(9), time: '16:00', video: V(11942),
       duration: '8 hours', language: 'Multi-language', ageLimit: '18+', image: img(P.festival), featured: true,
       organizer: 'Tidewave Live', tags: ['Festival', 'EDM', 'Outdoor'],
       description: 'The coast lights up as Neon Tides returns for its biggest edition yet. Three stages, twenty-plus artists and a sunset-to-midnight line-up spanning electronic, indie and Malayalam pop.\n\nExpect immersive light installations, a dedicated food village, chill-out zones by the water and a closing set you will be talking about all year.',
@@ -109,7 +120,7 @@ export function createSeed() {
       tickets: [t('sil', 'Silver', 499, 200, 142), t('gold', 'Gold', 799, 150, 98), t('front', 'Front Row', 1199, 40, 36)],
     },
     {
-      id: 'e3', title: 'Backwater Beats: Sunset Boat Party', categoryId: 'nightlife', venueId: 'v5', date: nextDow(6, 1), time: '17:30',
+      id: 'e3', title: 'Backwater Beats: Sunset Boat Party', categoryId: 'nightlife', venueId: 'v5', date: nextDow(6, 1), time: '17:30', video: V(46896),
       duration: '5 hours', language: 'English', ageLimit: '21+', image: img(P.party), featured: true,
       organizer: 'Island Social', tags: ['Boat party', 'House music'],
       description: 'Dance across the backwaters as the sun goes down. A double-decker cruise, deep-house DJs, a craft cocktail bar and the best skyline views in the city.\n\nBoarding starts 30 minutes before departure from the Jetty Deck. Late boarding is not possible as the boat departs on time.',
@@ -118,7 +129,7 @@ export function createSeed() {
       tickets: [t('stag', 'Stag', 1799, 100, 61), t('couple', 'Couple', 2999, 60, 44), t('ladies', 'Ladies', 999, 60, 30)],
     },
     {
-      id: 'e4', title: 'Kochi Indie Collective: Live Unplugged', categoryId: 'music', venueId: 'v3', date: d(1), time: '19:00',
+      id: 'e4', title: 'Kochi Indie Collective: Live Unplugged', categoryId: 'music', venueId: 'v3', date: d(1), time: '19:00', video: V(472),
       duration: '3 hours', language: 'Malayalam', ageLimit: 'All ages', image: img(P.indie),
       organizer: 'Courtyard Sessions', tags: ['Indie', 'Acoustic'],
       description: 'An intimate evening with four of the city\'s most exciting independent acts, stripped back and unplugged under the open sky.\n\n' + GENERIC,
@@ -136,7 +147,7 @@ export function createSeed() {
       tickets: [t('day', 'Day Pass', 249, 3000, 980), t('family', 'Family Pass (4)', 799, 500, 140), t('tasting', 'Tasting Pass', 899, 300, 112, 'Includes 8 tasting coupons')],
     },
     {
-      id: 'e6', title: 'Coastline Tech Summit 2027', categoryId: 'conferences', venueId: 'v4', date: d(34), time: '09:30',
+      id: 'e6', title: 'Coastline Tech Summit 2027', categoryId: 'conferences', venueId: 'v4', date: d(34), time: '09:30', video: V(13192),
       duration: '2 days', language: 'English', ageLimit: '16+', image: img(P.conference), featured: true,
       organizer: 'Coastline Ventures', tags: ['Startups', 'AI', 'Networking'],
       description: 'Two days of keynotes, workshops and investor meet-ups for founders, engineers and product people. This year\'s tracks: applied AI, climate tech, fintech and building for Bharat.\n\nAll passes include lunch, the expo floor and access to the evening networking mixer.',
@@ -163,7 +174,7 @@ export function createSeed() {
       tickets: [t('walk', 'Walk + Breakfast', 599, 30, 19)],
     },
     {
-      id: 'e9', title: 'Coastal Run 10K', categoryId: 'sports', venueId: 'v1', date: d(23), time: '05:30',
+      id: 'e9', title: 'Coastal Run 10K', categoryId: 'fitness', venueId: 'v1', date: d(23), time: '05:30',
       duration: '4 hours', language: 'English', ageLimit: 'All ages', image: img(P.run),
       organizer: 'RunKochi Club', tags: ['Running', 'Fitness'],
       description: 'Run along the waterfront at sunrise. Choose from a 5K fun run, a timed 10K or the half marathon. Every finisher gets a medal, a race T-shirt and breakfast.\n\nBib collection happens at the venue the day before the race.',
@@ -253,7 +264,7 @@ export function createSeed() {
       tickets: [t('trail', 'Trail Pass', 1299, 40, 27)],
     },
     {
-      id: 'e19', title: "New Year's Eve Countdown Bash", categoryId: 'nightlife', venueId: 'v1', date: nye(), time: '20:00',
+      id: 'e19', title: "New Year's Eve Countdown Bash", categoryId: 'nightlife', venueId: 'v1', date: nye(), time: '20:00', video: V(14116),
       duration: '6 hours', language: 'Multi-language', ageLimit: '18+', image: img(P.confetti), featured: true,
       organizer: 'Tidewave Live', tags: ['NYE', 'Fireworks'],
       description: 'Ring in the new year by the sea with three DJs, a live band, fireworks at midnight and an unlimited dinner buffet for VIPs.',
@@ -270,6 +281,24 @@ export function createSeed() {
       artists: [],
       tickets: [t('std', 'Standard', 599, 400, 0)],
     },
+    {
+      id: 'e21', title: 'Sunrise Beach Yoga', categoryId: 'fitness', venueId: 'v1', date: nextDow(0, 0), time: '06:00',
+      duration: '90 minutes', language: 'English & Malayalam', ageLimit: 'All ages', image: img(P.yoga), featured: true,
+      organizer: 'Prana Collective', tags: ['Yoga', 'Outdoor', 'Wellness'],
+      description: 'Start your Sunday with a guided flow by the sea. Suitable for beginners and regulars, with breathwork, a gentle vinyasa sequence and a closing sound bath.\n\nMats are provided. Wear comfortable clothes and bring a water bottle.',
+      highlights: ['All levels welcome', 'Mats provided', 'Sound bath finale', 'Herbal tea after class'],
+      artists: [artist('Meera Nair', 'Lead instructor', 'w1')],
+      tickets: [t('drop', 'Drop-in', 349, 80, 51), t('duo', 'Bring a Friend (2)', 599, 30, 12)],
+    },
+    {
+      id: 'e22', title: 'HIIT Bootcamp in the Park', categoryId: 'fitness', venueId: 'v3', date: d(3), time: '07:00',
+      duration: '60 minutes', language: 'English', ageLimit: '16+', image: img(P.gym),
+      organizer: 'Sweat Social', tags: ['HIIT', 'Group workout'],
+      description: 'A high-energy group workout: intervals, bodyweight circuits and partner drills, led by certified coaches. Scaled options for every fitness level.\n\n' + GENERIC,
+      highlights: ['Certified coaches', 'Scaled for all levels', 'Free protein shake'],
+      artists: [artist('Rahul Varghese', 'Head coach', 'm3')],
+      tickets: [t('single', 'Single Session', 299, 60, 33)],
+    },
   ];
 
   const createdAt = addDays(today, -40).toISOString();
@@ -281,6 +310,7 @@ export function createSeed() {
   }));
 
   /* ---------- Generate dummy bookings (deterministic) ---------- */
+  const settings = defaultSettings();
   let s = 20261211;
   const rand = () => (s = (s * 16807) % 2147483647) / 2147483647;
   const names = ['Aditya Nair', 'Meera Pillai', 'Rahul Menon', 'Sneha Iyer', 'Arjun Das', 'Fathima Rasheed', 'Vikram Rao', 'Ananya Sharma', 'Kiran Thomas', 'Neha Gupta', 'Joel Mathew', 'Priya Krishnan', 'Siddharth Varma', 'Aisha Khan', 'Rohan Joseph', 'Divya Suresh', 'Nikhil Kurian', 'Lakshmi Menon'];
@@ -306,7 +336,8 @@ export function createSeed() {
       email: name.toLowerCase().replace(/[^a-z]+/g, '.') + '@example.com',
       phone: '9' + String(Math.floor(rand() * 1e9)).padStart(9, '0'),
       items, coupon, paymentMethod: ['UPI', 'Card', 'Net Banking'][Math.floor(rand() * 3)],
-      ...priceBreakdown(items, coupon),
+      ...priceBreakdown(items, findCoupon(settings.coupons, coupon), settings.booking.feeRate),
+      payment: { gateway: 'demo', mode: 'test', paymentId: status === 'pending' ? '' : 'pay_demo' + (482910 + i * 137) },
       status,
       createdAt: when.toISOString(),
     });
@@ -314,5 +345,6 @@ export function createSeed() {
   bookings.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
 
   // Customer accounts are created on first OTP login (see store/UserContext.jsx).
-  return { version: 1, city: DEFAULT_CITY, categories, venues, events, bookings, users: [] };
+  // Staff accounts (admins) are created by the Super Admin in Admin → Team.
+  return { version: 1, city: DEFAULT_CITY, categories, venues, events, bookings, users: [], admins: [], settings };
 }

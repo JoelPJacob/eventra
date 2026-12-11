@@ -192,7 +192,7 @@ export default function LoginModal({ onClose, onDone }) {
               {busy ? <LoaderCircle className="size-5 animate-spin" /> : 'Continue'}
             </button>
             <p className="mt-5 text-center text-xs text-zinc-500">
-              By continuing, you agree to our <a href="#" className="underline">Terms of Service</a> &amp; <a href="#" className="underline">Privacy Policy</a>
+              By continuing, you agree to our <a href="/terms" target="_blank" rel="noreferrer" className="underline">Terms of Service</a> &amp; <a href="/privacy" target="_blank" rel="noreferrer" className="underline">Privacy Policy</a>
             </p>
           </form>
         )}

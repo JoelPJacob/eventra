@@ -4,7 +4,8 @@
  * real backend is added (see PLAN.md).
  */
 import { createContext, useContext, useEffect, useMemo, useReducer } from 'react';
-import { createSeed } from '../data/seed';
+import { DEFAULT_CATEGORIES, createSeed } from '../data/seed';
+import { mergeSettings } from '../data/settings';
 import { isUpcoming } from '../lib/utils';
 
 const KEY = 'eventra:data:v1';
@@ -15,7 +16,15 @@ function load() {
     const raw = localStorage.getItem(KEY);
     if (raw) {
       const data = JSON.parse(raw);
-      return { ...data, users: data.users || [] }; // older saves had no customer accounts
+      // Older saves lack newer keys: fill them so existing browsers don't crash.
+      const art = (c) => c.art || DEFAULT_CATEGORIES.find((d) => d.id === c.id)?.art || 'ticket'; // 3D tiles added later
+      return {
+        ...data,
+        categories: data.categories.map((c) => ({ ...c, art: art(c) })),
+        users: data.users || [],
+        admins: data.admins || [],
+        settings: mergeSettings(data.settings),
+      };
     }
   } catch {
     /* ignore corrupt storage */
@@ -84,8 +93,28 @@ function reducer(state, a) {
     case 'user/save':
       return { ...state, users: upsert(state.users, a.user) };
 
+    /* Staff accounts (Super Admin only, see pages/admin/Team.jsx) */
+    case 'admin/save':
+      return { ...state, admins: upsert(state.admins, a.admin) };
+    case 'admin/delete':
+      return { ...state, admins: state.admins.filter((x) => x.id !== a.id) };
+    case 'admin/touch':
+      return { ...state, admins: state.admins.map((x) => (x.id === a.id ? { ...x, lastLoginAt: new Date().toISOString() } : x)) };
+
+    /* Platform settings (Super Admin only). a.section: company | booking | payments | coupons | legal */
+    case 'settings/save':
+      return {
+        ...state,
+        settings: {
+          ...state.settings,
+          [a.section]: Array.isArray(a.value) ? a.value : { ...state.settings[a.section], ...a.value },
+        },
+      };
+
     case 'reset':
-      return createSeed();
+      // Restores demo content and deletes customer accounts. Staff accounts and
+      // platform settings (payments, policies…) are kept.
+      return { ...createSeed(), admins: state.admins, settings: state.settings };
     default:
       return state;
   }
@@ -109,6 +138,7 @@ export function StoreProvider({ children }) {
     return {
       state,
       dispatch,
+      settings: state.settings,
       publicEvents,
       getVenue: (id) => venueMap[id],
       getCategory: (id) => catMap[id],

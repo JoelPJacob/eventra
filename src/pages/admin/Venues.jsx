@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { MapPin, Pencil, Plus, Trash2, Users } from 'lucide-react';
 import Img from '../../components/Img';
+import Select from '../../components/Select';
 import Modal from '../../components/Modal';
 import { PageHeader } from '../../layouts/AdminLayout';
 import { useStore } from '../../store/StoreContext';
@@ -39,10 +40,7 @@ export default function AdminVenues() {
         subtitle={`${state.venues.length} venues across ${new Set(state.venues.map((v) => v.city)).size} cities`}
         actions={
           <>
-            <select value={city} onChange={(e) => setCity(e.target.value)} className="input w-auto">
-              <option value="">All cities</option>
-              {CITIES.map((c) => <option key={c}>{c}</option>)}
-            </select>
+            <Select aria-label="Filter by city" value={city} onChange={setCity} options={[{ value: '', label: 'All cities' }, ...CITIES]} className="w-auto" />
             <button onClick={() => { setError(''); setEdit({ id: '', name: '', city: CITIES[0], address: '', capacity: 500, image: '' }); }} className="btn btn-primary">
               <Plus className="size-4" /> New venue
             </button>
@@ -87,9 +85,7 @@ export default function AdminVenues() {
             <div className="grid grid-cols-2 gap-4">
               <div>
                 <label className="label">City</label>
-                <select value={edit.city} onChange={(e) => setEdit({ ...edit, city: e.target.value })} className="input">
-                  {CITIES.map((c) => <option key={c}>{c}</option>)}
-                </select>
+                <Select aria-label="City" value={edit.city} onChange={(v) => setEdit({ ...edit, city: v })} options={CITIES} />
               </div>
               {field('capacity', 'Capacity', { type: 'number', min: 0 })}
             </div>

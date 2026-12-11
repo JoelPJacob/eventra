@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Eye, Pencil, Plus, Search, Star, Trash2 } from 'lucide-react';
 import Img from '../../components/Img';
+import Select from '../../components/Select';
 import StatusBadge from '../../components/StatusBadge';
 import { PageHeader } from '../../layouts/AdminLayout';
 import { useStore } from '../../store/StoreContext';
@@ -44,10 +45,13 @@ export default function AdminEvents() {
             <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-zinc-400" />
             <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search events…" className="input pl-9" />
           </div>
-          <select value={cat} onChange={(e) => setCat(e.target.value)} className="input md:w-48">
-            <option value="">All categories</option>
-            {state.categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-          </select>
+          <Select
+            aria-label="Filter by category"
+            value={cat}
+            onChange={setCat}
+            options={[{ value: '', label: 'All categories' }, ...state.categories.map((c) => ({ value: c.id, label: c.name }))]}
+            className="md:w-48"
+          />
           <div className="flex rounded-xl bg-zinc-100 p-1 md:ml-auto">
             {['all', 'published', 'draft', 'past'].map((s) => (
               <button key={s} onClick={() => setStatus(s)} className={cn('rounded-lg px-3 py-1.5 text-sm font-medium capitalize', status === s ? 'bg-white shadow-sm' : 'text-zinc-500')}>{s}</button>

@@ -63,7 +63,10 @@ export default function BookingSuccess() {
           <div><p className="text-xs text-zinc-400">Tickets</p><p className="font-semibold">{count}</p></div>
           <div><p className="text-xs text-zinc-400">Amount paid</p><p className="font-semibold">{inrPlain(b.total)} <span className="font-normal text-zinc-400">via {b.paymentMethod}</span></p></div>
           <div><p className="text-xs text-zinc-400">Status</p><StatusBadge status={b.status} /></div>
-          <p className="text-xs text-zinc-400 sm:col-span-4">Booked on {fmtDateTime(b.createdAt)} · Show this QR at the entry gate.</p>
+          <p className="text-xs text-zinc-400 sm:col-span-4">
+            Booked on {fmtDateTime(b.createdAt)}
+            {b.payment?.paymentId && <> · Payment ref <span className="font-mono">{b.payment.paymentId}</span></>} · Show this QR at the entry gate.
+          </p>
         </div>
       </div>
 

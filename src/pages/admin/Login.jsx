@@ -14,13 +14,17 @@ export default function AdminLogin() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
 
   if (admin) return <Navigate to={ADMIN} replace />;
 
-  const submit = (e) => {
+  const submit = async (e) => {
     e.preventDefault();
-    if (login(email, password)) navigate(loc.state?.from || ADMIN, { replace: true });
-    else setError('Invalid email or password');
+    setBusy(true);
+    const err = await login(email, password);
+    setBusy(false);
+    if (!err) navigate(loc.state?.from || ADMIN, { replace: true });
+    else setError(err);
   };
 
   return (
@@ -56,7 +60,7 @@ export default function AdminLogin() {
               </div>
             </div>
             {error && <p className="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-600">{error}</p>}
-            <button className="btn btn-primary w-full py-3">Sign in</button>
+            <button disabled={busy} className="btn btn-primary w-full py-3">{busy ? 'Signing in…' : 'Sign in'}</button>
           </div>
         </form>
       </div>

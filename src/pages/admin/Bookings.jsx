@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Download, Search } from 'lucide-react';
 import Modal from '../../components/Modal';
+import Select from '../../components/Select';
 import StatusBadge from '../../components/StatusBadge';
 import { PageHeader } from '../../layouts/AdminLayout';
 import { useStore } from '../../store/StoreContext';
@@ -10,11 +11,11 @@ const STATUSES = ['all', 'confirmed', 'pending', 'cancelled'];
 
 function exportCsv(rows, getEvent) {
   const data = [
-    ['Booking ID', 'Event', 'Name', 'Email', 'Phone', 'Tickets', 'Subtotal', 'Discount', 'Fee', 'Total', 'Payment', 'Status', 'Booked at'],
+    ['Booking ID', 'Event', 'Name', 'Email', 'Phone', 'Tickets', 'Subtotal', 'Discount', 'Fee', 'Total', 'Payment', 'Gateway', 'Payment ref', 'Status', 'Booked at'],
     ...rows.map((b) => [
       b.id, getEvent(b.eventId)?.title, b.name, b.email, b.phone,
       b.items.map((i) => `${i.name} x${i.qty}`).join('; '),
-      b.subtotal, b.discount, b.fee, b.total, b.paymentMethod, b.status, b.createdAt,
+      b.subtotal, b.discount, b.fee, b.total, b.paymentMethod, b.payment?.gateway, b.payment?.paymentId, b.status, b.createdAt,
     ]),
   ];
   // Quote every cell, and prefix values that start with = + - @ (or tab/CR) with '
@@ -64,10 +65,13 @@ export default function AdminBookings() {
             <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-zinc-400" />
             <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="ID, name, email, phone…" className="input pl-9" />
           </div>
-          <select value={eventId} onChange={(e) => setEventId(e.target.value)} className="input md:w-64">
-            <option value="">All events</option>
-            {state.events.map((e) => <option key={e.id} value={e.id}>{e.title}</option>)}
-          </select>
+          <Select
+            aria-label="Filter by event"
+            value={eventId}
+            onChange={setEventId}
+            options={[{ value: '', label: 'All events' }, ...state.events.map((e) => ({ value: e.id, label: e.title }))]}
+            className="md:w-64"
+          />
           <div className="flex rounded-xl bg-zinc-100 p-1 md:ml-auto">
             {STATUSES.map((s) => (
               <button key={s} onClick={() => setStatus(s)} className={cn('rounded-lg px-3 py-1.5 text-sm font-medium capitalize', status === s ? 'bg-white shadow-sm' : 'text-zinc-500')}>{s}</button>
@@ -131,6 +135,12 @@ export default function AdminBookings() {
               {open.discount > 0 && <div className="flex justify-between text-emerald-600"><span>Discount ({open.coupon})</span><span>−{inrPlain(open.discount)}</span></div>}
               <div className="flex justify-between text-zinc-500"><span>Convenience fee</span><span>{inrPlain(open.fee)}</span></div>
               <div className="flex justify-between border-t pt-2 text-base font-bold"><span>Total ({open.paymentMethod})</span><span>{inrPlain(open.total)}</span></div>
+              {open.payment?.gateway && open.payment.gateway !== 'none' && (
+                <div className="flex justify-between text-xs text-zinc-500">
+                  <span>Gateway: {{ razorpay: 'Razorpay', stripe: 'Stripe' }[open.payment.gateway] || 'Demo'}{open.payment.simulated && ' · simulated'}{open.payment.mode && ` (${open.payment.mode})`}</span>
+                  <span className="font-mono">{open.payment.paymentId || '—'}</span>
+                </div>
+              )}
             </div>
           </div>
         )}

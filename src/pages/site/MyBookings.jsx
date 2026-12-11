@@ -5,7 +5,7 @@ import Img from '../../components/Img';
 import StatusBadge from '../../components/StatusBadge';
 import { useStore } from '../../store/StoreContext';
 import { useUser } from '../../store/UserContext';
-import { cn, daysFromToday, fmtDate, fmtTime, inrPlain, isUpcoming } from '../../lib/utils';
+import { cn, fmtDate, fmtTime, hoursUntil, inrPlain, isUpcoming } from '../../lib/utils';
 
 const TABS = [
   { id: 'upcoming', label: 'Upcoming' },
@@ -14,7 +14,8 @@ const TABS = [
 ];
 
 export default function MyBookings() {
-  const { state, dispatch, getEvent, getVenue } = useStore();
+  const { state, settings, dispatch, getEvent, getVenue } = useStore();
+  const { cancellationHours } = settings.booking;
   const { user, openLogin } = useUser();
   const [tab, setTab] = useState('upcoming');
 
@@ -70,7 +71,7 @@ export default function MyBookings() {
         )}
         {filtered.map(({ b, e }) => {
           const venue = getVenue(e.venueId);
-          const canCancel = b.status !== 'cancelled' && daysFromToday(e.date) >= 2;
+          const canCancel = b.status !== 'cancelled' && hoursUntil(e) >= cancellationHours;
           return (
             <div key={b.id} className="card flex flex-col overflow-hidden sm:flex-row">
               <Img src={e.image} alt="" className="h-36 w-full object-cover sm:h-auto sm:w-44" />

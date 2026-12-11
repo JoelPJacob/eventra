@@ -21,9 +21,26 @@ export const DEFAULT_CITY = env.VITE_DEFAULT_CITY || 'Kochi';
 export const ADMIN_PATH = slug(env.VITE_ADMIN_PATH, 'admin');
 export const ADMIN = `/${ADMIN_PATH}`;
 
+/**
+ * Owner account: the built-in Super Admin. It always has full access and can't be
+ * deleted or demoted from the panel. Other staff accounts are created in Admin → Team.
+ */
 export const ADMIN_EMAIL = env.VITE_ADMIN_EMAIL || 'admin@eventra.in';
 export const ADMIN_PASSWORD = env.VITE_ADMIN_PASSWORD || 'admin123';
 export const ADMIN_NAME = env.VITE_ADMIN_NAME || 'Asha Varghese';
 
+/*
+ * The values below are only the first-run DEFAULTS. After that, the Super Admin edits
+ * them in Admin → Settings / Payments, and the saved values live in the store.
+ */
 export const FEE_RATE = num(env.VITE_CONVENIENCE_FEE_RATE, 0.05);
 export const MAX_PER_BOOKING = num(env.VITE_MAX_TICKETS_PER_BOOKING, 10);
+
+/** Razorpay public key id (rzp_test_… / rzp_live_…). Never put the key SECRET in a VITE_ variable. */
+export const RAZORPAY_KEY_ID = (env.VITE_RAZORPAY_KEY_ID || '').trim();
+
+/** Stripe publishable key (pk_test_… / pk_live_…). The SECRET key (sk_…) belongs on the server only. */
+export const STRIPE_PUBLISHABLE_KEY = (env.VITE_STRIPE_PUBLISHABLE_KEY || '').trim();
+
+/** Backend base URL (Phase 2), e.g. https://api.eventra.in. Empty = no backend (prototype mode). */
+export const API_URL = (env.VITE_API_URL || '').replace(/\/+$/, '');

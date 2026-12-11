@@ -8,6 +8,7 @@ import { useUser } from '../store/UserContext';
 import { CITIES } from '../data/seed';
 import { cn } from '../lib/utils';
 import { ADMIN } from '../config';
+import { LEGAL_DOCS } from '../data/legal';
 
 function CityPicker() {
   const { state, dispatch } = useStore();
@@ -174,8 +175,19 @@ function Navbar() {
   );
 }
 
+const COMPANY_LINKS = [
+  { label: 'About us' }, { label: 'Careers' }, { label: 'Help centre' },
+  ...LEGAL_DOCS.map((d) => ({ label: d.label, to: d.path })),
+];
+
 function Footer() {
-  const { state } = useStore();
+  const { state, settings } = useStore();
+  const { company } = settings;
+  const contacts = [
+    { I: Globe, href: company.website, label: 'Website' },
+    { I: Mail, href: `mailto:${company.supportEmail}`, label: `Email ${company.supportEmail}` },
+    { I: Phone, href: `tel:${company.supportPhone.replace(/[^\d+]/g, '')}`, label: `Call ${company.supportPhone}` },
+  ];
   const [sent, setSent] = useState(false);
   return (
     <footer className="mt-20 bg-zinc-950 text-zinc-400 print:hidden">
@@ -186,10 +198,10 @@ function Footer() {
             Discover concerts, comedy, nightlife, workshops and more. Book in seconds, show your QR at the gate.
           </p>
           <div className="mt-5 flex gap-2">
-            {[Globe, Mail, Phone].map((I, i) => (
-              <span key={i} className="grid size-9 place-items-center rounded-full bg-white/5 text-zinc-300 hover:bg-white/10">
+            {contacts.map(({ I, href, label }) => (
+              <a key={label} href={href} title={label} aria-label={label} className="grid size-9 place-items-center rounded-full bg-white/5 text-zinc-300 hover:bg-white/10 hover:text-white">
                 <I className="size-4" />
-              </span>
+              </a>
             ))}
           </div>
         </div>
@@ -204,8 +216,8 @@ function Footer() {
         <div>
           <h4 className="text-sm font-semibold text-white">Company</h4>
           <ul className="mt-4 space-y-2.5 text-sm">
-            {['About us', 'Careers', 'List your event', 'Help centre', 'Terms & conditions', 'Privacy policy'].map((x) => (
-              <li key={x}><a href="#" className="hover:text-white">{x}</a></li>
+            {COMPANY_LINKS.map((x) => (
+              <li key={x.label}>{x.to ? <Link to={x.to} className="hover:text-white">{x.label}</Link> : <a href="#" className="hover:text-white">{x.label}</a>}</li>
             ))}
           </ul>
         </div>
@@ -227,7 +239,7 @@ function Footer() {
           {/* The company name doubles as the (unmarked) staff entry point to /admin/login. Keep it visually plain. */}
           <p>
             © {new Date().getFullYear()}{' '}
-            <Link to={`${ADMIN}/login`} className="cursor-text">Eventra Entertainment Pvt. Ltd.</Link>
+            <Link to={`${ADMIN}/login`} className="cursor-text">{company.legalName}</Link>
           </p>
         </div>
       </div>

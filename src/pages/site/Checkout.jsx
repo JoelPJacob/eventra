@@ -1,24 +1,34 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
-  ArrowLeft, BadgePercent, CalendarDays, Check, CreditCard, Landmark, LoaderCircle, Lock, MapPin, Minus, Plus, Smartphone, X,
+  ArrowLeft, BadgePercent, CalendarDays, Check, CircleAlert, CreditCard, Landmark, LoaderCircle, Lock, MapPin, Minus, Plus, ShieldCheck, Smartphone, Wallet, X,
 } from 'lucide-react';
 import Img from '../../components/Img';
 import { useStore } from '../../store/StoreContext';
 import { useUser } from '../../store/UserContext';
-import { COUPONS, MAX_PER_BOOKING, cn, fmtDate, fmtTime, inr, inrPlain, newBookingId, priceBreakdown } from '../../lib/utils';
+import { cn, couponDiscount, findCoupon, fmtDate, fmtTime, inr, inrPlain, newBookingId, priceBreakdown, uid } from '../../lib/utils';
+import { payWithRazorpay } from '../../lib/razorpay';
+import { createStripeIntent } from '../../lib/stripe';
+import StripePaymentElement from '../../components/StripePaymentElement';
 import NotFound from './NotFound';
 
+// `key` matches settings.payments.methods (Admin → Payments decides which are offered).
 const METHODS = [
-  { id: 'UPI', label: 'UPI', sub: 'GPay, PhonePe, Paytm', icon: Smartphone },
-  { id: 'Card', label: 'Credit / Debit card', sub: 'Visa, Mastercard, RuPay', icon: CreditCard },
-  { id: 'Net Banking', label: 'Net banking', sub: 'All major banks', icon: Landmark },
+  { id: 'UPI', key: 'upi', label: 'UPI', sub: 'GPay, PhonePe, Paytm', icon: Smartphone },
+  { id: 'Card', key: 'card', label: 'Credit / Debit card', sub: 'Visa, Mastercard, RuPay', icon: CreditCard },
+  { id: 'Net Banking', key: 'netbanking', label: 'Net banking', sub: 'All major banks', icon: Landmark },
+  { id: 'Wallet', key: 'wallet', label: 'Wallets', sub: 'Paytm, PhonePe, Amazon Pay', icon: Wallet },
 ];
 
 export default function Checkout() {
   const { slug } = useParams();
   const navigate = useNavigate();
-  const { dispatch, getEventBySlug, getVenue } = useStore();
+  const { settings, dispatch, getEventBySlug, getVenue } = useStore();
+  const { feeRate, maxPerBooking, bookingsOpen } = settings.booking;
+  const pay$ = settings.payments;
+  const gateway =
+    pay$.provider === 'razorpay' && pay$.keyId ? 'razorpay' : pay$.provider === 'stripe' && pay$.stripeKey ? 'stripe' : 'demo';
+  const methods = METHODS.filter((m) => pay$.methods[m.key]);
   const { user, openLogin } = useUser();
   const e = getEventBySlug(slug);
 
@@ -31,6 +41,9 @@ export default function Checkout() {
   const [couponMsg, setCouponMsg] = useState('');
   const [method, setMethod] = useState('UPI');
   const [paying, setPaying] = useState(false);
+  const [payError, setPayError] = useState('');
+  const stripeCtl = useRef(null); // { stripe, elements } from <StripePaymentElement>
+  const [stripeReady, setStripeReady] = useState(false);
 
   // Prefill contact details from the logged-in account; fall back to step 1 if they log out.
   useEffect(() => {
@@ -42,22 +55,24 @@ export default function Checkout() {
   const venue = getVenue(e.venueId);
 
   const items = e.tickets.filter((t) => qty[t.id] > 0).map((t) => ({ ticketId: t.id, name: t.name, price: t.price, qty: qty[t.id] }));
-  const price = priceBreakdown(items, coupon);
+  const couponObj = coupon ? findCoupon(settings.coupons, coupon) : null;
+  const price = priceBreakdown(items, couponObj, feeRate);
+  const chosen = methods.find((m) => m.id === method) ? method : methods[0]?.id;
 
   const change = (t, d) => {
     setQty((q) => {
       const cur = q[t.id] || 0;
       const totalOthers = price.count - cur;
-      const next = Math.max(0, Math.min(cur + d, t.total - t.sold, MAX_PER_BOOKING - totalOthers));
+      const next = Math.max(0, Math.min(cur + d, t.total - t.sold, maxPerBooking - totalOthers));
       return { ...q, [t.id]: next };
     });
   };
 
   const applyCoupon = () => {
-    const code = couponInput.trim().toUpperCase();
-    if (!COUPONS[code]) return setCouponMsg('Invalid coupon code');
-    if (COUPONS[code].calc(price.subtotal) === 0) return setCouponMsg('Coupon not applicable on this order');
-    setCoupon(code);
+    const c = findCoupon(settings.coupons, couponInput);
+    if (!c || !c.active) return setCouponMsg('Invalid coupon code');
+    if (couponDiscount(c, price.subtotal) === 0) return setCouponMsg('Coupon not applicable on this order');
+    setCoupon(c.code);
     setCouponMsg('');
   };
 
@@ -73,28 +88,84 @@ export default function Checkout() {
   // Booking requires an account (phone OTP login), like district.in.
   const proceed = () => (user ? setStep(2) : openLogin(() => setStep(2)));
 
-  const pay = () => {
+  const confirmBooking = (payment) => {
+    const booking = {
+      id: newBookingId(),
+      eventId: e.id,
+      userId: user.id,
+      name: form.name.trim(),
+      email: form.email.trim(),
+      phone: form.phone.replace(/\D/g, '').slice(-10),
+      items,
+      coupon: couponObj ? coupon : '',
+      paymentMethod: price.total === 0 ? 'Free' : gateway === 'stripe' ? 'Stripe' : chosen,
+      payment,
+      ...price,
+      status: 'confirmed',
+      createdAt: new Date().toISOString(),
+    };
+    dispatch({ type: 'booking/create', booking });
+    navigate(`/booking/${booking.id}`, { replace: true });
+  };
+
+  const pay = async () => {
     if (!user) return openLogin();
     if (!validate()) return;
+    setPayError('');
     setPaying(true);
-    setTimeout(() => {
-      const booking = {
-        id: newBookingId(),
-        eventId: e.id,
-        userId: user.id,
-        name: form.name.trim(),
-        email: form.email.trim(),
-        phone: form.phone.replace(/\D/g, '').slice(-10),
-        items,
-        coupon: coupon || '',
-        paymentMethod: method,
-        ...price,
-        status: 'confirmed',
-        createdAt: new Date().toISOString(),
-      };
-      dispatch({ type: 'booking/create', booking });
-      navigate(`/booking/${booking.id}`, { replace: true });
-    }, 1400);
+
+    // Free orders skip the gateway.
+    if (price.total === 0) return confirmBooking({ gateway: 'none', mode: '', paymentId: '' });
+
+    if (gateway === 'razorpay') {
+      try {
+        const res = await payWithRazorpay({
+          keyId: pay$.keyId,
+          amount: price.total,
+          name: pay$.merchantName || 'Eventra',
+          description: `${e.title} · ${price.count} ticket${price.count > 1 ? 's' : ''}`,
+          prefill: { name: form.name.trim(), email: form.email.trim(), contact: '+91' + form.phone.replace(/\D/g, '').slice(-10) },
+          notes: { eventId: e.id, userId: user.id },
+          method: chosen,
+        });
+        // Phase 2: send res to the server to verify the signature before confirming.
+        confirmBooking({ gateway: 'razorpay', mode: pay$.mode, ...res });
+      } catch (err) {
+        setPaying(false);
+        if (err.message !== 'dismissed') setPayError(err.message);
+      }
+      return;
+    }
+
+    if (gateway === 'stripe') {
+      const ctl = stripeCtl.current;
+      if (!ctl) { setPaying(false); return setPayError('The payment form is still loading. Please wait a moment.'); }
+      try {
+        const { error: formError } = await ctl.elements.submit(); // Stripe validates the details
+        if (formError) throw new Error(formError.message);
+        const clientSecret = await createStripeIntent({ amount: price.total, metadata: { eventId: e.id, userId: user.id } });
+        if (clientSecret) {
+          const { error, paymentIntent } = await ctl.stripe.confirmPayment({
+            elements: ctl.elements,
+            clientSecret,
+            confirmParams: { return_url: `${window.location.origin}/my-bookings` },
+            redirect: 'if_required',
+          });
+          if (error) throw new Error(error.message);
+          return confirmBooking({ gateway: 'stripe', mode: pay$.mode, paymentId: paymentIntent.id });
+        }
+        // No backend yet (Phase 1): test mode records a simulated payment; live mode can't charge.
+        if (pay$.mode !== 'test') throw new Error('Card payments are not available right now. Please try again later.');
+        return confirmBooking({ gateway: 'stripe', mode: 'test', paymentId: uid('pi_simulated_'), simulated: true });
+      } catch (err) {
+        setPaying(false);
+        setPayError(err.message);
+      }
+      return;
+    }
+
+    // Demo gateway: simulate a successful payment.
+    setTimeout(() => confirmBooking({ gateway: 'demo', mode: 'test', paymentId: uid('pay_demo_') }), 1400);
   };
 
   const field = (k, label, props) => (
@@ -131,7 +202,7 @@ export default function Checkout() {
           {step === 1 ? (
             <div className="card p-6">
               <h2 className="text-xl font-bold">Choose your tickets</h2>
-              <p className="text-sm text-zinc-500">Max {MAX_PER_BOOKING} tickets per booking</p>
+              <p className="text-sm text-zinc-500">Max {maxPerBooking} tickets per booking</p>
               <div className="mt-6 divide-y">
                 {e.tickets.map((t) => {
                   const left = t.total - t.sold;
@@ -173,11 +244,22 @@ export default function Checkout() {
               </div>
               <div className="card p-6">
                 <h2 className="text-xl font-bold">Payment method</h2>
-                <p className="text-sm text-zinc-500">Demo mode – no real payment is taken</p>
+                <p className="flex items-center gap-1.5 text-sm text-zinc-500">
+                  {gateway === 'razorpay' || gateway === 'stripe' ? (
+                    <><ShieldCheck className="size-4 text-emerald-600" /> Secured by {gateway === 'stripe' ? 'Stripe' : 'Razorpay'}{pay$.mode === 'test' && ' · test mode'}</>
+                  ) : (
+                    'Demo mode – no real payment is taken'
+                  )}
+                </p>
+                {gateway === 'stripe' ? (
+                  <div className="mt-5">
+                    <StripePaymentElement publishableKey={pay$.stripeKey} amount={price.total} controller={stripeCtl} onReadyChange={setStripeReady} />
+                  </div>
+                ) : (
                 <div className="mt-5 grid gap-3">
-                  {METHODS.map((m) => (
-                    <label key={m.id} className={cn('flex cursor-pointer items-center gap-4 rounded-xl border p-4 transition', method === m.id ? 'border-brand-600 bg-brand-50/60 ring-1 ring-brand-600' : 'hover:border-zinc-400')}>
-                      <input type="radio" name="method" checked={method === m.id} onChange={() => setMethod(m.id)} className="size-4 accent-brand-600" />
+                  {methods.map((m) => (
+                    <label key={m.id} className={cn('flex cursor-pointer items-center gap-4 rounded-xl border p-4 transition', chosen === m.id ? 'border-brand-600 bg-brand-50/60 ring-1 ring-brand-600' : 'hover:border-zinc-400')}>
+                      <input type="radio" name="method" checked={chosen === m.id} onChange={() => setMethod(m.id)} className="size-4 accent-brand-600" />
                       <m.icon className="size-5 text-zinc-600" />
                       <div>
                         <p className="text-sm font-semibold">{m.label}</p>
@@ -186,6 +268,7 @@ export default function Checkout() {
                     </label>
                   ))}
                 </div>
+                )}
               </div>
             </div>
           )}
@@ -236,24 +319,32 @@ export default function Checkout() {
                       <button onClick={applyCoupon} className="btn btn-outline py-2">Apply</button>
                     </div>
                     {couponMsg && <p className="mt-1.5 text-xs text-rose-600">{couponMsg}</p>}
-                    <p className="mt-2 text-xs text-zinc-400">Try EVENTRA20 or FIRSTSHOW</p>
+                    {settings.coupons.some((c) => c.active) && (
+                      <p className="mt-2 text-xs text-zinc-400">Try {settings.coupons.filter((c) => c.active).slice(0, 2).map((c) => c.code).join(' or ')}</p>
+                    )}
                   </>
                 )}
               </div>
             )}
 
             <div className="border-t p-5">
-              {step === 1 ? (
+              {payError && (
+                <p className="mb-3 flex items-start gap-2 rounded-xl bg-rose-50 px-3 py-2.5 text-sm text-rose-700"><CircleAlert className="mt-0.5 size-4 shrink-0" /> {payError}</p>
+              )}
+              {!bookingsOpen ? (
+                <p className="rounded-xl bg-amber-50 px-3 py-3 text-center text-sm font-medium text-amber-800">Bookings are paused right now. Please check back soon.</p>
+              ) : step === 1 ? (
                 <button disabled={!items.length} onClick={proceed} className="btn btn-primary w-full py-3 text-base">
                   {items.length ? `Proceed · ${inrPlain(price.total)}` : 'Select tickets'}
                 </button>
               ) : (
-                <button disabled={paying || !items.length} onClick={pay} className="btn btn-primary w-full py-3 text-base">
+                <button disabled={paying || !items.length || (gateway === 'stripe' && price.total > 0 && !stripeReady)} onClick={pay} className="btn btn-primary w-full py-3 text-base">
                   {paying ? <><LoaderCircle className="size-5 animate-spin" /> Processing…</> : <><Lock className="size-4" /> Pay {inrPlain(price.total)}</>}
                 </button>
               )}
               <p className="mt-3 text-center text-xs text-zinc-400">
-                By continuing you agree to our <Link to="#" className="underline">terms</Link>.
+                By continuing you agree to our <Link to="/terms" className="underline">terms</Link> and{' '}
+                <Link to="/refund-policy" className="underline">refund policy</Link>.
               </p>
             </div>
           </div>

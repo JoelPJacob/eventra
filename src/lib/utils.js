@@ -71,18 +71,39 @@ export const slugify = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replac
 export const initials = (name = '') => name.split(' ').map((p) => p[0]).join('').slice(0, 2).toUpperCase();
 
 /* ---------- Pricing ---------- */
-// Convenience fee (incl. GST) and per-booking ticket cap come from .env (see src/config.js).
-export { FEE_RATE, MAX_PER_BOOKING } from '../config';
-import { FEE_RATE } from '../config';
-export const COUPONS = {
-  EVENTRA20: { label: '20% off, up to ₹500', calc: (s) => Math.min(Math.round(s * 0.2), 500) },
-  FIRSTSHOW: { label: 'Flat ₹100 off on orders above ₹499', calc: (s) => (s >= 499 ? 100 : 0) },
-};
+// Fee rate, ticket cap and coupons are configured by the Super Admin (state.settings).
+// Defaults come from .env via src/config.js and src/data/settings.js.
 
-export function priceBreakdown(items, coupon) {
+/** Discount a coupon gives on a subtotal (0 if it doesn't apply). */
+export function couponDiscount(c, subtotal) {
+  if (!c || !c.active || subtotal < (c.minOrder || 0)) return 0;
+  if (c.expiresOn && daysFromToday(c.expiresOn) < 0) return 0;
+  const d = c.type === 'percent' ? Math.round((subtotal * c.value) / 100) : c.value;
+  return Math.min(c.type === 'percent' && c.maxDiscount ? Math.min(d, c.maxDiscount) : d, subtotal);
+}
+
+/** Human description of a coupon, e.g. "20% off, up to ₹500". */
+export function couponLabel(c) {
+  const main = c.type === 'percent' ? `${c.value}% off${c.maxDiscount ? `, up to ${inrPlain(c.maxDiscount)}` : ''}` : `Flat ${inrPlain(c.value)} off`;
+  return main + (c.minOrder ? ` on orders above ${inrPlain(c.minOrder)}` : '');
+}
+
+export const findCoupon = (coupons, code) => coupons.find((c) => c.code === String(code || '').trim().toUpperCase());
+
+/** items: [{ price, qty }], coupon: coupon object or null, feeRate: e.g. 0.05 */
+export function priceBreakdown(items, coupon, feeRate) {
   const subtotal = items.reduce((a, i) => a + i.price * i.qty, 0);
   const count = items.reduce((a, i) => a + i.qty, 0);
-  const discount = coupon && COUPONS[coupon] ? Math.min(COUPONS[coupon].calc(subtotal), subtotal) : 0;
-  const fee = Math.round((subtotal - discount) * FEE_RATE);
+  const discount = couponDiscount(coupon, subtotal);
+  const fee = Math.round((subtotal - discount) * feeRate);
   return { subtotal, discount, fee, total: subtotal - discount + fee, count };
 }
+
+/** Event start as a Date (local time). */
+export const eventStart = (e) => {
+  const d = parseDate(e.date);
+  const [h, m] = (e.time || '00:00').split(':').map(Number);
+  d.setHours(h, m);
+  return d;
+};
+export const hoursUntil = (e) => (eventStart(e) - Date.now()) / 36e5;

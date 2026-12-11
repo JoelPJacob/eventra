@@ -1,51 +1,70 @@
 import { useState } from 'react';
 import { Link, NavLink, Outlet } from 'react-router-dom';
 import {
-  Building2, CalendarRange, ExternalLink, LayoutDashboard, LogOut, Menu, Receipt, Settings, Tags, X,
+  Building2, CalendarRange, CreditCard, ExternalLink, FileText, LayoutDashboard, LogOut, Menu, Receipt, Settings, Tags, UserCog, Users, X,
 } from 'lucide-react';
 import Logo from '../components/Logo';
 import { useAuth } from '../store/AuthContext';
 import { cn, initials } from '../lib/utils';
 import { ADMIN } from '../config';
+import { ROLES } from '../lib/permissions';
 
-const LINKS = [
-  { to: ADMIN, label: 'Dashboard', icon: LayoutDashboard, end: true },
-  { to: `${ADMIN}/events`, label: 'Events', icon: CalendarRange },
-  { to: `${ADMIN}/bookings`, label: 'Bookings', icon: Receipt },
-  { to: `${ADMIN}/categories`, label: 'Categories', icon: Tags },
-  { to: `${ADMIN}/venues`, label: 'Venues', icon: Building2 },
-  { to: `${ADMIN}/settings`, label: 'Settings', icon: Settings },
+// `perm` decides who sees each link (see lib/permissions.js). Super Admins see everything.
+export const LINKS = [
+  { to: ADMIN, label: 'Dashboard', icon: LayoutDashboard, end: true, perm: 'dashboard' },
+  { to: `${ADMIN}/events`, label: 'Events', icon: CalendarRange, perm: 'events' },
+  { to: `${ADMIN}/bookings`, label: 'Bookings', icon: Receipt, perm: 'bookings' },
+  { to: `${ADMIN}/categories`, label: 'Categories', icon: Tags, perm: 'categories' },
+  { to: `${ADMIN}/venues`, label: 'Venues', icon: Building2, perm: 'venues' },
+];
+const SUPER_LINKS = [
+  { to: `${ADMIN}/team`, label: 'Team & roles', icon: Users, perm: 'team' },
+  { to: `${ADMIN}/payments`, label: 'Payments', icon: CreditCard, perm: 'payments' },
+  { to: `${ADMIN}/policies`, label: 'Policies', icon: FileText, perm: 'policies' },
+  { to: `${ADMIN}/settings`, label: 'Settings', icon: Settings, perm: 'settings' },
 ];
 
+function NavItem({ l, onNavigate }) {
+  return (
+    <NavLink
+      to={l.to}
+      end={l.end}
+      onClick={onNavigate}
+      className={({ isActive }) =>
+        cn('flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition', isActive ? 'bg-brand-600 text-white shadow-lg shadow-brand-900/40' : 'hover:bg-white/5 hover:text-white')
+      }
+    >
+      <l.icon className="size-[18px]" /> {l.label}
+    </NavLink>
+  );
+}
+
 function Sidebar({ onNavigate }) {
-  const { admin, logout } = useAuth();
+  const { admin, isSuper, can, logout } = useAuth();
+  const links = LINKS.filter((l) => can(l.perm));
   return (
     <div className="flex h-full flex-col bg-zinc-950 text-zinc-400">
       <div className="flex h-16 items-center gap-2 px-5">
         <Logo to={ADMIN} light />
         <span className="rounded-md bg-white/10 px-1.5 py-0.5 text-[10px] font-semibold tracking-wider text-zinc-300 uppercase">Admin</span>
       </div>
-      <nav className="mt-4 flex-1 space-y-1 px-3">
-        {LINKS.map((l) => (
-          <NavLink
-            key={l.to}
-            to={l.to}
-            end={l.end}
-            onClick={onNavigate}
-            className={({ isActive }) =>
-              cn('flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition', isActive ? 'bg-brand-600 text-white shadow-lg shadow-brand-900/40' : 'hover:bg-white/5 hover:text-white')
-            }
-          >
-            <l.icon className="size-[18px]" /> {l.label}
-          </NavLink>
-        ))}
+      <nav className="mt-4 flex-1 space-y-1 overflow-y-auto px-3">
+        {links.map((l) => <NavItem key={l.to} l={l} onNavigate={onNavigate} />)}
+        {isSuper && (
+          <>
+            <p className="px-3 pb-1 pt-5 text-[10px] font-semibold tracking-widest text-zinc-500 uppercase">Super Admin</p>
+            {SUPER_LINKS.map((l) => <NavItem key={l.to} l={l} onNavigate={onNavigate} />)}
+          </>
+        )}
+        <p className="px-3 pb-1 pt-5 text-[10px] font-semibold tracking-widest text-zinc-500 uppercase">You</p>
+        <NavItem l={{ to: `${ADMIN}/account`, label: 'My account', icon: UserCog }} onNavigate={onNavigate} />
       </nav>
       <div className="m-3 rounded-2xl bg-white/5 p-3">
         <div className="flex items-center gap-3">
           <span className="grid size-9 place-items-center rounded-full bg-linear-to-br from-brand-500 to-pink-500 text-sm font-bold text-white">{initials(admin?.name)}</span>
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-semibold text-white">{admin?.name}</p>
-            <p className="truncate text-xs">{admin?.role}</p>
+            <p className="truncate text-xs">{ROLES[admin?.role]?.label}</p>
           </div>
           <button onClick={logout} title="Log out" className="rounded-lg p-2 hover:bg-white/10 hover:text-white"><LogOut className="size-4" /></button>
         </div>

@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { Search, SlidersHorizontal, X } from 'lucide-react';
 import EventCard from '../../components/EventCard';
 import CategoryIcon from '../../components/CategoryIcon';
+import Select from '../../components/Select';
 import { useStore } from '../../store/StoreContext';
 import { DATE_FILTERS, cn, matchesDate, minPrice, soldPct } from '../../lib/utils';
 
@@ -102,6 +103,7 @@ export default function Events() {
   );
 
   return (
+    <>
     <div className="container-x py-8 md:py-12">
       <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
         <div>
@@ -117,9 +119,13 @@ export default function Events() {
             <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-zinc-400" />
             <input value={q} onChange={(e) => update('q', e.target.value)} placeholder="Search…" className="input pl-9" />
           </div>
-          <select value={sort} onChange={(e) => update('sort', e.target.value === 'date' ? '' : e.target.value)} className="input w-auto">
-            {SORTS.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
-          </select>
+          <Select
+            aria-label="Sort events"
+            value={sort}
+            onChange={(v) => update('sort', v === 'date' ? '' : v)}
+            options={SORTS.map((s) => ({ value: s.id, label: s.label }))}
+            className="w-auto"
+          />
           <button onClick={() => setShowFilters(true)} className="btn btn-outline relative lg:hidden">
             <SlidersHorizontal className="size-4" />
             {activeCount > 0 && <span className="absolute -right-1 -top-1 grid size-5 place-items-center rounded-full bg-brand-600 text-[10px] text-white">{activeCount}</span>}
@@ -166,5 +172,6 @@ export default function Events() {
         </div>
       )}
     </div>
+    </>
   );
 }
