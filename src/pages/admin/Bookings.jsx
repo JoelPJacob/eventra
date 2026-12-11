@@ -17,7 +17,14 @@ function exportCsv(rows, getEvent) {
       b.subtotal, b.discount, b.fee, b.total, b.paymentMethod, b.status, b.createdAt,
     ]),
   ];
-  const csv = data.map((r) => r.map((v) => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')).join('\n');
+  // Quote every cell, and prefix values that start with = + - @ (or tab/CR) with '
+  // so spreadsheet apps don't run customer-entered text as a formula (CSV injection).
+  const cell = (v) => {
+    let s = String(v ?? '');
+    if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
+    return `"${s.replace(/"/g, '""')}"`;
+  };
+  const csv = data.map((r) => r.map(cell).join(',')).join('\n');
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
   a.download = `eventra-bookings-${new Date().toISOString().slice(0, 10)}.csv`;
